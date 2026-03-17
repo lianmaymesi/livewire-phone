@@ -1,0 +1,28 @@
+{
+    "name": "lianmaymesi/livewire-phone",
+    "description": "Phone input package for Laravel and Livewire applications.",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "giggsey/libphonenumber-for-php": "^9.0",
+        "illuminate/contracts": "^11.0|^12.0",
+        "illuminate/support": "^11.0|^12.0",
+        "illuminate/view": "^11.0|^12.0",
+        "illuminate/validation": "^11.0|^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Lianmaymesi\\LivewirePhone\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Lianmaymesi\\LivewirePhone\\LivewirePhoneServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
