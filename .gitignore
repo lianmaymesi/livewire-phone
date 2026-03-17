@@ -1,0 +1,21 @@
+# Composer Related
+composer.lock
+/vendor
+
+# Frontend Assets
+/node_modules
+
+# Caches
+/.phpunit.cache
+/.phpunit.result.cache
+/build
+
+# Editors
+/.idea
+/.fleet
+/.vscode
+
+# Local overrides
+/phpunit.xml
+/phpstan.neon
+/coverage

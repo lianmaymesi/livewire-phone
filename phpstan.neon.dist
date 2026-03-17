@@ -1,0 +1,9 @@
+parameters:
+    level: 5
+    paths:
+        - src
+        - config
+        - tests
+    excludePaths:
+        - tests/ArchTest.php
+    tmpDir: build/phpstan

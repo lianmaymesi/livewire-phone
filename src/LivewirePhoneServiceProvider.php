@@ -4,44 +4,44 @@ namespace Lianmaymesi\LivewirePhone;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\ServiceProvider;
 use Lianmaymesi\LivewirePhone\Commands\InstallCommand;
 use Lianmaymesi\LivewirePhone\Rules\PhoneNumber;
+use Spatie\LaravelPackageTools\Package;
+use Spatie\LaravelPackageTools\PackageServiceProvider;
 
-class LivewirePhoneServiceProvider extends ServiceProvider
+class LivewirePhoneServiceProvider extends PackageServiceProvider
 {
-    public function register(): void
+    public function configurePackage(Package $package): void
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/livewire-phone.php', 'livewire-phone');
+        $package
+            ->name('livewire-phone')
+            ->hasConfigFile('livewire-phone')
+            ->hasTranslations()
+            ->hasAssets()
+            ->hasViews('livewire-phone')
+            ->hasCommand(InstallCommand::class);
     }
 
-    public function boot(): void
+    public function bootingPackage(): void
     {
-        $this->loadTranslationsFrom(__DIR__ . '/../lang', 'livewire-phone');
-        $this->loadViewsFrom(__DIR__ . '/../resources/views', 'livewire-phone');
-
         Blade::anonymousComponentPath(__DIR__ . '/../resources/views/components', 'livewire-phone');
 
-        $this->publishes([
-            __DIR__ . '/../config/livewire-phone.php' => config_path('livewire-phone.php'),
-        ], 'livewire-phone-config');
+        if (! $this->app->runningInConsole()) {
+            return;
+        }
 
         $this->publishes([
-            __DIR__ . '/../lang' => $this->app->langPath('vendor/livewire-phone'),
+            __DIR__ . '/../resources/lang' => $this->app->langPath('vendor/livewire-phone'),
         ], 'livewire-phone-lang');
 
         $this->publishes([
             __DIR__ . '/../resources/stubs/vite' => resource_path('vendor/livewire-phone'),
         ], 'livewire-phone-vite');
+    }
 
-        $this->publishes([
-            __DIR__ . '/../resources/public' => public_path('vendor/livewire-phone'),
-        ], 'livewire-phone-assets');
-
+    public function packageBooted(): void
+    {
         $this->registerValidationRule();
-        $this->commands([
-            InstallCommand::class,
-        ]);
     }
 
     protected function registerValidationRule(): void

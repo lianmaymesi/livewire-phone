@@ -84,6 +84,68 @@ Validator::make($data, [
 ]);
 ```
 
+## Single vs multiple countries
+
+The `only-countries` and `country-order` props accept either:
+
+- a single ISO2 country code string
+- a comma-separated string of ISO2 country codes
+- a PHP array of ISO2 country codes
+
+Use a single value when the field should stay locked to one country:
+
+```blade
+<x-livewire-phone::phone
+    wire:model.live="phone"
+    name="phone"
+    initial-country="in"
+    only-countries="in"
+/>
+```
+
+You can also pass the single country as an array:
+
+```blade
+<x-livewire-phone::phone
+    wire:model.live="phone"
+    name="phone"
+    :only-countries="['in']"
+    :country-order="['in']"
+/>
+```
+
+For multiple allowed countries, pass an array:
+
+```blade
+<x-livewire-phone::phone
+    wire:model.live="phone"
+    name="phone"
+    initial-country="us"
+    :only-countries="['us', 'ca', 'mx']"
+    :country-order="['us', 'ca', 'mx']"
+/>
+```
+
+If your Livewire or controller data starts as objects, map them to ISO2 strings before passing them in:
+
+```php
+$onlyCountries = collect($countries)
+    ->pluck('iso2')
+    ->map(fn ($country) => strtolower($country))
+    ->values()
+    ->all();
+```
+
+```blade
+<x-livewire-phone::phone
+    wire:model.live="phone"
+    name="phone"
+    :only-countries="$onlyCountries"
+/>
+```
+
+The component expects country codes like `us`, `in`, `gb`, not full country objects.
+
 ## Validator extension
 
 ```php
