@@ -30,6 +30,34 @@ Your custom overrides load after the package base files:
 - `resources/vendor/livewire-phone/phone.custom.js`
 - `resources/vendor/livewire-phone/phone.custom.css`
 
+The component injects its CSS and JavaScript automatically with Livewire / Blaze
+`@assets`, so you do not need to place manual `<script>` or `<link>` tags in
+your page when using the component.
+
+## Source vs dist
+
+The package keeps its editable frontend source in:
+
+- `resources/stubs/vite/phone.js`
+- `resources/stubs/vite/phone.css`
+
+These files stay readable and are intended for maintenance.
+
+The minified files used by `asset_driver = "public"` are generated into:
+
+- `resources/dist/livewire-phone.js`
+- `resources/dist/livewire-phone.css`
+
+To rebuild the distributed assets from source:
+
+```bash
+npm install
+npm run build:dist
+```
+
+The CSS build is PostCSS-based and Tailwind-ready, so you can introduce `@apply`
+later without changing the dist workflow.
+
 ## Feature coverage
 
 | Feature                                                   | Status              | Notes                                                                                          |
@@ -53,13 +81,14 @@ Your custom overrides load after the package base files:
 
 - Blade component for Livewire forms: `<x-livewire-phone::phone />`
 - Package-managed frontend assets
+- Single-property payload submission for both plain forms and Livewire
 - Laravel validation rule: `new \Lianmaymesi\LivewirePhone\Rules\PhoneNumber()`
+- Optional Eloquent casts for normalized string and object storage
 - Validator extension: `phone_number`
 - Publishable config, language files, and public assets
 - Multi-language-ready translation structure
 - Flux-compatible field rendering and styles
 - Optional geo-IP country lookup
-- Hidden country/error/valid/type metadata inputs
 - Client event: `livewire-phone:change`
 
 ## Example usage
@@ -71,7 +100,7 @@ Your custom overrides load after the package base files:
     label="{{ __('Phone') }}"
     initial-country="in"
     only-countries="in"
-    value="e164"
+    format="e164"
     :geo-ip-lookup="true"
 />
 ```
@@ -83,6 +112,170 @@ Validator::make($data, [
     'phone' => ['required', new PhoneNumber('IN', ['IN'])],
 ]);
 ```
+
+## Flux usage
+
+When Flux is installed, the component renders through `flux:with-field` so it behaves like the rest of your Flux and Flux Pro form fields.
+
+Typical Flux usage:
+
+```blade
+<x-livewire-phone::phone
+    wire:model.live="phone"
+    label="Phone"
+    name="phone"
+    format="e164"
+/>
+```
+
+Supported field-style props:
+
+- `label` shows the Flux field label
+- `invalid` forces the error state
+- `variant="borderless"` uses the borderless input treatment
+- `placeholder` overrides the automatic example placeholder
+- `disabled`, `required`, `autofocus`, and `autocomplete` are forwarded to the input
+
+If Flux is not installed, the component falls back to the package field wrapper and still works the same way.
+
+## Format and output modes
+
+Use the `format` prop to control both the displayed phone format and the value pushed back into Livewire or submitted through a normal form. `format` is preferred over `value` so it does not clash with the native HTML `value` attribute.
+
+String output modes:
+
+- `format="e164"` returns one normalized string such as `+14155552671`
+- `format="national"` returns one normalized string with the national digits only
+- `format="significant"` returns one normalized string with the local mobile digits only
+- `format="string:e164"`, `format="string:national"`, and `format="string:significant"` are explicit aliases for string output
+
+Object output modes:
+
+- `format="object"` returns one JSON string object and defaults `number` to `e164`
+- `format="object:e164"` returns the object with `number` as normalized international format
+- `format="object:national"` returns the object with `number` as normalized national digits
+- `format="object:significant"` returns the object with `number` as normalized local digits
+
+For backward compatibility, `value` is still accepted as a fallback alias.
+
+The package submits only one field for the phone value. It does not create extra `phone_country`, `phone_valid`, `phone_error`, or `phone_type` form properties.
+
+If you do not pass a custom `placeholder`, the component updates the example placeholder based on the selected `format`:
+
+- `e164` shows an international-style example
+- `national` shows a national example
+- `significant` shows the core local mobile number example
+
+Example object payload:
+
+```json
+{
+  "number": "+919944712499",
+  "phone_number": "9944712499",
+  "dial_code": "+91",
+  "country_code": "IN"
+}
+```
+
+This object format is designed to stay under one property while still giving you the normalized pieces you usually want to store:
+
+- `number` is the normalized value for the selected mode
+- `phone_number` is always the plain local number without spaces or special characters
+- `dial_code` is the country calling code such as `+91`
+- `country_code` is the ISO country code such as `IN`
+
+The server-side normalizer also accepts mixed existing values such as:
+
+- `+91 99447 12499`
+- `99447-12499`
+- `{"number":"+919944712499","country_code":"IN"}`
+- `{"phone_number":"9944712499","dial_code":"+91"}`
+
+So you can store or hydrate values whether the input came with spaces, punctuation, `IN`, or `+91`.
+
+## Single-property behavior
+
+String mode example:
+
+```blade
+<x-livewire-phone::phone
+    name="phone"
+    format="significant"
+    :only-countries="['in']"
+/>
+```
+
+Submitted value:
+
+```php
+'phone' => '9944712499'
+```
+
+Object mode example:
+
+```blade
+<x-livewire-phone::phone
+    name="phone"
+    format="object:e164"
+    :only-countries="['in']"
+/>
+```
+
+Submitted value:
+
+```php
+'phone' => '{"number":"+919944712499","phone_number":"9944712499","dial_code":"+91","country_code":"IN"}'
+```
+
+## Casting helpers
+
+If you want the same normalization on save and retrieve in Eloquent, the package provides two casts:
+
+- `Lianmaymesi\LivewirePhone\Casts\AsPhoneString`
+- `Lianmaymesi\LivewirePhone\Casts\AsPhoneObject`
+
+Example:
+
+```php
+use Lianmaymesi\LivewirePhone\Casts\AsPhoneObject;
+use Lianmaymesi\LivewirePhone\Casts\AsPhoneString;
+
+protected function casts(): array
+{
+    return [
+        'phone' => AsPhoneString::class . ':significant,IN',
+        'phone_meta' => AsPhoneObject::class . ':e164,IN',
+    ];
+}
+```
+
+This lets the model accept values like `99447 12499`, `+91 99447 12499`, or a JSON object payload and keep them normalized consistently.
+
+## Common prop reference
+
+The main component props are:
+
+- `initial-country="us"` sets the default selected country
+- `country-order="us,ca,mx"` controls dropdown ordering
+- `only-countries="us,ca,mx"` restricts the selectable countries
+- `format="e164|national|significant|object[:...]"` controls the output shape
+- `:geo-ip-lookup="true"` enables country auto-detection when configured
+- `:options="[]"` overrides plugin options directly
+
+Common plugin-related props:
+
+- `allow-dropdown`
+- `country-search`
+- `fix-dropdown-width`
+- `format-as-you-type`
+- `format-on-display`
+- `show-flags`
+- `strict-mode`
+- `use-fullscreen-popup`
+- `national-mode`
+- `separate-dial-code`
+- `allow-phonewords`
+- `allow-number-extensions`
 
 ## Single vs multiple countries
 
@@ -175,13 +368,6 @@ return [
 ```
 
 ## Runtime metadata
-
-When the field has a `name`, the package can also submit:
-
-- `phone_country`
-- `phone_error`
-- `phone_valid`
-- `phone_type`
 
 It also dispatches a browser event:
 

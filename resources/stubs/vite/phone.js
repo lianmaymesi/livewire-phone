@@ -1,5 +1,4 @@
 import intlTelInput from "intl-tel-input";
-import "intl-tel-input/styles";
 
 import flags1x from "intl-tel-input/build/img/flags.webp?url";
 import flags2x from "intl-tel-input/build/img/flags@2x.webp?url";
@@ -20,7 +19,7 @@ function initPhone(wrapper) {
 
     const config = wrapper.dataset.options ? JSON.parse(wrapper.dataset.options) : {};
     const initialCountry = wrapper.dataset.initialCountry || "us";
-    const valueProp = wrapper.dataset.value || "e164";
+    const formatProp = wrapper.dataset.format || wrapper.dataset.value || "e164";
     const countryOrder = wrapper.dataset.countryOrder
         ? wrapper.dataset.countryOrder.split(",").filter(Boolean)
         : [];
@@ -28,11 +27,12 @@ function initPhone(wrapper) {
         ? wrapper.dataset.onlyCountries.split(",").filter(Boolean)
         : [];
 
-    const [mode, formatHint] = valueProp.split(":");
+    const [mode, formatHint] = formatProp.split(":");
+    const explicitMode = mode === "object" || mode === "string";
     const isObject = mode === "object";
-    const format = formatHint || (isObject ? "e164" : mode);
+    const format = explicitMode ? formatHint || "e164" : mode || "e164";
     const singleCountry = onlyCountries.length === 1;
-    const hiddenInputConfig = config.hiddenInputs || {};
+    const customPlaceholder = input.getAttribute("placeholder");
 
     let wireModelAttr = null;
     for (const attr of [
@@ -116,6 +116,53 @@ function initPhone(wrapper) {
             return iti.getSelectedCountryData() || {};
         }
 
+        function getCountryDataByDialCode(dialCode) {
+            const digits = (dialCode || "").replace(/\D/g, "");
+            if (!digits) return null;
+
+            return intlTelInput.getCountryData?.().find((country) => country.dialCode === digits) || null;
+        }
+
+        function parseIncomingValue(value) {
+            const raw = (value || "").trim();
+            if (!raw) return null;
+
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== "object") return null;
+
+                const countryCode =
+                    typeof parsed.country_code === "string" && parsed.country_code.length === 2
+                        ? parsed.country_code.toLowerCase()
+                        : typeof parsed.country === "string" && parsed.country.length === 2
+                          ? parsed.country.toLowerCase()
+                          : null;
+                const dialCountry =
+                    !countryCode && typeof parsed.dial_code === "string"
+                        ? getCountryDataByDialCode(parsed.dial_code)?.iso2 || null
+                        : null;
+                const phoneNumber =
+                    typeof parsed.phone_number === "string"
+                        ? parsed.phone_number.replace(/\D/g, "")
+                        : "";
+                const number = typeof parsed.number === "string" ? parsed.number.trim() : "";
+
+                return {
+                    countryCode: countryCode || dialCountry,
+                    rawValue:
+                        number ||
+                        (typeof parsed.dial_code === "string" && phoneNumber
+                            ? `${parsed.dial_code}${phoneNumber}`
+                            : phoneNumber),
+                };
+            } catch (_) {
+                return {
+                    countryCode: null,
+                    rawValue: raw,
+                };
+            }
+        }
+
         function getNationalPrefixDigits() {
             const country = getCurrentCountry();
             return (country.nationalPrefix || "").replace(/\D/g, "");
@@ -185,6 +232,51 @@ function initPhone(wrapper) {
             if (country.dialCode && digits) return `+${country.dialCode}${digits}`;
 
             return raw;
+        }
+
+        function getPhoneNumberDigits(value = input.value) {
+            const fullNumber = getFullNumber();
+            const country = getCurrentCountry();
+
+            if (fullNumber && country.iso2) {
+                return intlTelInput.utils.getCoreNumber(fullNumber, country.iso2) || "";
+            }
+
+            return getLocalDigits(value);
+        }
+
+        function getNationalNumberDigits() {
+            const fullNumber = getFullNumber();
+            const country = getCurrentCountry();
+
+            if (!fullNumber || !country.iso2) {
+                return getDigits(clampRawValue());
+            }
+
+            return (
+                intlTelInput.utils
+                    .formatNumber(
+                        fullNumber,
+                        country.iso2,
+                        intlTelInput.utils.numberFormat.NATIONAL,
+                    )
+                    .replace(/\D/g, "") || getDigits(clampRawValue())
+            );
+        }
+
+        function getNormalizedStringValue() {
+            const raw = clampRawValue();
+            if (!raw) return "";
+
+            switch (format) {
+                case "significant":
+                    return getPhoneNumberDigits(raw);
+                case "national":
+                    return getNationalNumberDigits();
+                case "e164":
+                default:
+                    return getFullNumber();
+            }
         }
 
         function formatSignificantNumber() {
@@ -261,6 +353,11 @@ function initPhone(wrapper) {
 
         function applyCountryMeta(iso) {
             try {
+                const example = intlTelInput.utils.getExampleNumber(
+                    iso,
+                    true,
+                    intlTelInput.utils.numberType.MOBILE,
+                );
                 const e164Example = intlTelInput.utils.getExampleNumber(
                     iso,
                     false,
@@ -271,6 +368,45 @@ function initPhone(wrapper) {
                 currentCoreLength = e164Example
                     ? intlTelInput.utils.getCoreNumber(e164Example, iso).length
                     : null;
+
+                if (!customPlaceholder) {
+                    const coreNumber = e164Example
+                        ? intlTelInput.utils.getCoreNumber(e164Example, iso)
+                        : "";
+
+                    const nextPlaceholder = (() => {
+                        switch (format) {
+                            case "e164":
+                                return (
+                                    intlTelInput.utils.formatNumber(
+                                        e164Example,
+                                        iso,
+                                        intlTelInput.utils.numberFormat.INTERNATIONAL,
+                                    ) ||
+                                    example ||
+                                    e164Example ||
+                                    ""
+                                );
+                            case "significant":
+                                return (
+                                    intlTelInput.utils.formatNumberAsYouType(
+                                        coreNumber,
+                                        iso,
+                                    ) ||
+                                    coreNumber ||
+                                    example ||
+                                    ""
+                                );
+                            case "national":
+                            default:
+                                return example || "";
+                        }
+                    })();
+
+                    if (nextPlaceholder) {
+                        input.placeholder = nextPlaceholder;
+                    }
+                }
             } catch (_) {}
         }
 
@@ -279,17 +415,15 @@ function initPhone(wrapper) {
             if (!raw) return "";
 
             const country = getCurrentCountry();
-            const number = formatVisibleValue() || raw;
+            const number = getNormalizedStringValue();
 
             if (!isObject) return number;
 
             return JSON.stringify({
                 number,
+                phone_number: getPhoneNumberDigits(raw),
                 dial_code: country?.dialCode ? `+${country.dialCode}` : "",
-                country: country?.iso2 ?? "",
-                valid: iti.isValidNumber(),
-                error: iti.getValidationError(),
-                type: iti.getNumberType(),
+                country_code: (country?.iso2 || "").toUpperCase(),
             });
         }
 
@@ -298,61 +432,6 @@ function initPhone(wrapper) {
         formInput.name = input.name || wireModelAttr || "";
         input.removeAttribute("name");
         wrapper.appendChild(formInput);
-
-        function buildHiddenInput(suffix) {
-            const hiddenInput = document.createElement("input");
-            hiddenInput.type = "hidden";
-            hiddenInput.name = `${formInput.name}_${suffix}`;
-            wrapper.appendChild(hiddenInput);
-
-            return hiddenInput;
-        }
-
-        const hiddenInputs = {
-            country:
-                hiddenInputConfig.country && formInput.name
-                    ? buildHiddenInput("country")
-                    : null,
-            error:
-                hiddenInputConfig.error && formInput.name
-                    ? buildHiddenInput("error")
-                    : null,
-            valid:
-                hiddenInputConfig.valid && formInput.name
-                    ? buildHiddenInput("valid")
-                    : null,
-            type:
-                hiddenInputConfig.type && formInput.name
-                    ? buildHiddenInput("type")
-                    : null,
-        };
-
-        function setMetadataInputs() {
-            const country = getCurrentCountry();
-            const valid = iti.isValidNumber();
-            const error = iti.getValidationError();
-            const type = iti.getNumberType();
-
-            if (hiddenInputs.country) {
-                hiddenInputs.country.value = country?.iso2 ?? "";
-            }
-
-            if (hiddenInputs.valid) {
-                hiddenInputs.valid.value = valid === null ? "" : String(valid);
-            }
-
-            if (hiddenInputs.error) {
-                hiddenInputs.error.value = error ?? "";
-            }
-
-            if (hiddenInputs.type) {
-                hiddenInputs.type.value = type ?? "";
-            }
-
-            wrapper.dataset.phoneValid = valid === null ? "" : String(valid);
-            wrapper.dataset.phoneError = error ?? "";
-            wrapper.dataset.phoneType = type ?? "";
-        }
 
         function syncVisibleInput() {
             const clampedRaw = clampRawValue();
@@ -386,7 +465,6 @@ function initPhone(wrapper) {
             syncVisibleInput();
             const formatted = buildValue();
             formInput.value = formatted;
-            setMetadataInputs();
             syncToLivewire();
 
             wrapper.dispatchEvent(
@@ -394,16 +472,20 @@ function initPhone(wrapper) {
                     bubbles: true,
                     detail: {
                         value: formatted,
-                        country: hiddenInputs.country?.value || "",
-                        valid: hiddenInputs.valid?.value || "",
-                        error: hiddenInputs.error?.value || "",
-                        type: hiddenInputs.type?.value || "",
                     },
                 }),
             );
         }
 
-        applyCountryMeta(iti.getSelectedCountryData()?.iso2 || initialCountry);
+        const incomingValue = parseIncomingValue(input.value);
+        if (incomingValue?.countryCode) {
+            iti.setCountry(incomingValue.countryCode);
+        }
+        if (incomingValue?.rawValue) {
+            input.value = incomingValue.rawValue;
+        }
+
+        applyCountryMeta(iti.getSelectedCountryData()?.iso2 || incomingValue?.countryCode || initialCountry);
 
         input.addEventListener("input", syncAll);
         input.addEventListener("blur", syncAll);

@@ -7,6 +7,7 @@
     'initialCountry' => config('livewire-phone.initial_country', 'us'),
     'countryOrder' => [],
     'onlyCountries' => [],
+    'format' => null,
     'value' => config('livewire-phone.default_value', 'e164'),
     'locale' => config('livewire-phone.locale', app()->getLocale()),
     'options' => [],
@@ -36,9 +37,22 @@
     $invalid ??= $name && $errors->has($name);
     $onlyCountries = is_string($onlyCountries) ? array_filter([trim($onlyCountries)]) : $onlyCountries;
     $countryOrder = is_string($countryOrder) ? array_filter(explode(',', $countryOrder)) : $countryOrder;
+    $format ??= $value;
     $errorMessage = $name ? $errors->first($name) : null;
-    $usesFlux = class_exists('Flux') && method_exists('Flux', 'classes');
+    $fluxClass = collect(['Flux', 'Flux\\Flux'])
+        ->first(fn (string $candidate) => class_exists($candidate) && is_callable([$candidate, 'classes']));
+    $usesFlux = $fluxClass !== null
+        || view()->exists('flux::components.with-field')
+        || view()->exists('flux::with-field');
     $inputId = $name ?: 'livewire-phone-' . uniqid();
+    $wireAttr = $attributes->whereStartsWith(['wire:model'])->first();
+    $modifier = $attributes->has('wire:model.live')
+        ? 'wire:model.live'
+        : ($attributes->has('wire:model.blur')
+            ? 'wire:model.blur'
+            : ($attributes->has('wire:model.lazy')
+                ? 'wire:model.lazy'
+                : 'wire:model'));
     $pluginOptions = array_filter([
         'allowDropdown' => $allowDropdown,
         'countrySearch' => $countrySearch,
@@ -60,36 +74,38 @@
         ] : null,
         'locale' => $locale,
         'rtl' => config('livewire-phone.rtl', false),
-        'hiddenInputs' => config('livewire-phone.hidden_inputs', []),
     ], static fn ($value) => $value !== null);
 
     if (is_array($options) && $options !== []) {
         $pluginOptions = array_replace($pluginOptions, $options);
     }
 
-    $classes = $usesFlux
-        ? Flux::classes()
-            ->add('block w-full flux-phone-wrapper lw-phone-wrapper relative group/input')
-            ->add(
-                match ($variant) {
-                    'borderless' => ['flux-phone-borderless'],
-                    default => [
-                        'shadow-xs [&[disabled]]:shadow-none border rounded-lg',
-                        'bg-white dark:bg-white/10 dark:[&[disabled]]:bg-white/[7%]',
-                        $invalid ? 'border-red-500' : 'border-zinc-200 border-b-zinc-300/80 dark:border-white/10',
-                    ],
-                },
-            )
-        : implode(' ', array_filter([
-            'block w-full flux-phone-wrapper lw-phone-wrapper relative group/input',
-            $variant === 'borderless' ? 'flux-phone-borderless' : 'shadow-xs border rounded-lg',
-            $invalid ? 'border-red-500' : 'border-zinc-200',
-        ]));
+    $fluxClassList = [
+        'block w-full flux-phone-wrapper relative group/input',
+        ...match ($variant) {
+            'borderless' => ['flux-phone-borderless'],
+            default => [
+                'shadow-xs [&[disabled]]:shadow-none border rounded-lg',
+                'bg-white dark:bg-white/10 dark:[&[disabled]]:bg-white/[7%]',
+                $invalid ? 'border-red-500' : 'border-zinc-200 border-b-zinc-300/80 dark:border-white/10',
+            ],
+        },
+    ];
 
-    $fieldWrapper = $usesFlux ? 'flux::with-field' : 'livewire-phone::field-wrapper';
+    $fallbackClassList = [
+        'block w-full flux-phone-wrapper lw-phone-wrapper relative group/input',
+        $variant === 'borderless' ? 'flux-phone-borderless' : 'shadow-xs border rounded-lg',
+        $invalid ? 'border-red-500' : 'border-zinc-200',
+    ];
+
+    $classes = $usesFlux
+        ? ($fluxClass
+            ? $fluxClass::classes()->add($fluxClassList)
+            : implode(' ', array_filter($fluxClassList)))
+        : implode(' ', array_filter($fallbackClassList));
 @endphp
 
-@once
+@assets
     @if (config('livewire-phone.asset_driver', 'vite') === 'vite')
         @vite([
             config('livewire-phone.vite.css'),
@@ -99,10 +115,10 @@
         <link rel="stylesheet" href="{{ asset('vendor/livewire-phone/livewire-phone.css') }}">
         <script src="{{ asset('vendor/livewire-phone/livewire-phone.js') }}"></script>
     @endif
-@endonce
+@endassets
 
 @if ($usesFlux)
-    <x-dynamic-component :component="$fieldWrapper" :attributes="$attributes" :label="$label">
+    <flux:with-field :$attributes :label="$label">
         <div
             {{ $attributes->class($classes)->except(['wire:model', 'wire:model.live', 'wire:model.blur', 'wire:model.lazy']) }}
             data-livewire-phone
@@ -111,9 +127,11 @@
             data-initial-country="{{ $initialCountry }}"
             data-country-order="{{ implode(',', $countryOrder) }}"
             data-only-countries="{{ implode(',', $onlyCountries) }}"
+            data-format="{{ $format }}"
             data-value="{{ $value }}"
             data-locale="{{ $locale }}"
             data-options='@json($pluginOptions)'
+            @if ($wireAttr) data-wire-model="{{ $wireAttr }}" data-wire-modifier="{{ $modifier }}" @endif
         >
             <input
                 @if ($showName) name="{{ $name }}" @endif
@@ -129,9 +147,9 @@
                 data-flux-phone-input
             />
         </div>
-    </x-dynamic-component>
+    </flux:with-field>
 @else
-    <x-dynamic-component :component="$fieldWrapper" :attributes="$attributes">
+    <x-dynamic-component :component="'livewire-phone::field-wrapper'" :attributes="$attributes">
         <div class="lw-phone-field">
             @if ($label)
                 <label class="lw-phone-label" @if ($name) for="{{ $name }}" @endif>{{ $label }}</label>
@@ -145,6 +163,7 @@
                 data-initial-country="{{ $initialCountry }}"
                 data-country-order="{{ implode(',', $countryOrder) }}"
                 data-only-countries="{{ implode(',', $onlyCountries) }}"
+                data-format="{{ $format }}"
                 data-value="{{ $value }}"
                 data-locale="{{ $locale }}"
                 data-options='@json($pluginOptions)'

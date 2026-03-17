@@ -4,8 +4,8 @@ namespace Lianmaymesi\LivewirePhone\Rules;
 
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
-use libphonenumber\NumberParseException;
 use libphonenumber\PhoneNumberUtil;
+use Lianmaymesi\LivewirePhone\Support\PhoneNormalizer;
 
 class PhoneNumber implements ValidationRule
 {
@@ -35,15 +35,16 @@ class PhoneNumber implements ValidationRule
             return true;
         }
 
-        if (! is_string($value)) {
+        $phoneUtil = PhoneNumberUtil::getInstance();
+        $normalized = PhoneNormalizer::normalize($value, $this->defaultRegion);
+
+        if ($normalized === null) {
             return false;
         }
 
-        $phoneUtil = PhoneNumberUtil::getInstance();
-
         try {
-            $phoneNumber = $phoneUtil->parse($value, $this->defaultRegion);
-        } catch (NumberParseException) {
+            $phoneNumber = $phoneUtil->parse($normalized['number'], $this->defaultRegion);
+        } catch (\Throwable) {
             return false;
         }
 

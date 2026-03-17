@@ -1,4 +1,4 @@
-@import "intl-tel-input/styles";
+@import "intl-tel-input/build/css/intlTelInput.css";
 
 [data-flux-phone]:not([data-iti-ready]) input[type="tel"] {
     opacity: 0;
@@ -115,6 +115,23 @@
     max-height: min(16rem, 40vh) !important;
     overflow-y: auto !important;
     overflow-y: overlay !important;
+}
+
+.iti__country-list::-webkit-scrollbar {
+    width: 4px;
+}
+
+.iti__country-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.iti__country-list::-webkit-scrollbar-thumb {
+    background: var(--color-zinc-300);
+    border-radius: 9999px;
+}
+
+.dark .iti__country-list::-webkit-scrollbar-thumb {
+    background: var(--color-zinc-600);
 }
 
 .iti__country.iti__highlight,
