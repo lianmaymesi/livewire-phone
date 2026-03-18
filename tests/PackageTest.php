@@ -1,5 +1,8 @@
 <?php
 
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\MessageBag;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Database\Eloquent\Model;
 use Lianmaymesi\LivewirePhone\Casts\AsPhoneObject;
 use Lianmaymesi\LivewirePhone\Casts\AsPhoneString;
@@ -69,4 +72,34 @@ it('registers the package views', function () {
     expect(fn () => view($viewName, [
         'slot' => 'content',
     ])->render())->not->toThrow(Throwable::class);
+});
+
+it('renders old input and invalid attributes when format is explicit', function () {
+    $oldPhone = '{"number":"+919944712499","phone_number":"9944712499","dial_code":"+91","country_code":"IN"}';
+
+    session()->flashInput([
+        'phone' => $oldPhone,
+    ]);
+
+    $errors = new ViewErrorBag;
+    $errors->put('default', new MessageBag([
+        'phone' => ['The phone field is required.'],
+    ]));
+
+    session()->flash('errors', $errors);
+
+    $html = Blade::render(<<<'BLADE'
+        <x-livewire-phone::phone
+            name="phone"
+            label="Phone"
+            format="object"
+            :only-countries="['in']"
+        />
+    BLADE);
+
+    expect($html)
+        ->toContain('value="' . e($oldPhone) . '"')
+        ->toContain('aria-invalid="true"')
+        ->toContain('data-invalid')
+        ->toContain('The phone field is required.');
 });

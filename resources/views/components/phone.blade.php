@@ -8,7 +8,7 @@
     'countryOrder' => [],
     'onlyCountries' => [],
     'format' => null,
-    'value' => config('livewire-phone.default_value', 'e164'),
+    'value' => null,
     'locale' => config('livewire-phone.locale', app()->getLocale()),
     'options' => [],
     'autoPlaceholder' => config('livewire-phone.options.auto_placeholder', 'polite'),
@@ -34,11 +34,16 @@
         $name = $attributes->whereStartsWith('wire:model')->first();
     }
 
-    $invalid ??= $name && $errors->has($name);
+    $viewErrors = $errors ?? session('errors', new \Illuminate\Support\ViewErrorBag);
+    $hasExplicitFormat = $format !== null;
+    $format ??= $value ?: config('livewire-phone.default_value', 'e164');
+    $inputValue = $showName && $name
+        ? old($name, $hasExplicitFormat ? $value : $attributes->get('value'))
+        : ($hasExplicitFormat ? $value : $attributes->get('value'));
+    $isInvalid = (bool) ($invalid || ($name && $viewErrors->has($name)));
     $onlyCountries = is_string($onlyCountries) ? array_filter([trim($onlyCountries)]) : $onlyCountries;
     $countryOrder = is_string($countryOrder) ? array_filter(explode(',', $countryOrder)) : $countryOrder;
-    $format ??= $value;
-    $errorMessage = $name ? $errors->first($name) : null;
+    $errorMessage = $name ? $viewErrors->first($name) : null;
     $fluxClass = collect(['Flux', 'Flux\\Flux'])
         ->first(fn (string $candidate) => class_exists($candidate) && is_callable([$candidate, 'classes']));
     $usesFlux = $fluxClass !== null
@@ -87,7 +92,7 @@
             default => [
                 'shadow-xs [&[disabled]]:shadow-none border rounded-lg',
                 'bg-white dark:bg-white/10 dark:[&[disabled]]:bg-white/[7%]',
-                $invalid ? 'border-red-500' : 'border-zinc-200 border-b-zinc-300/80 dark:border-white/10',
+                $isInvalid ? 'border-red-500' : 'border-zinc-200 border-b-zinc-300/80 dark:border-white/10',
             ],
         },
     ];
@@ -95,7 +100,7 @@
     $fallbackClassList = [
         'block w-full flux-phone-wrapper lw-phone-wrapper relative group/input',
         $variant === 'borderless' ? 'flux-phone-borderless' : 'shadow-xs border rounded-lg',
-        $invalid ? 'border-red-500' : 'border-zinc-200',
+        $isInvalid ? 'border-red-500' : 'border-zinc-200',
     ];
 
     $classes = $usesFlux
@@ -121,6 +126,7 @@
     <flux:with-field :$attributes :label="$label">
         <div
             {{ $attributes->class($classes)->except(['wire:model', 'wire:model.live', 'wire:model.blur', 'wire:model.lazy']) }}
+            @if ($isInvalid) aria-invalid="true" data-invalid @endif
             data-livewire-phone
             data-flux-phone
             data-flux-control
@@ -138,10 +144,11 @@
                 id="{{ $inputId }}"
                 type="tel"
                 class="lw-phone-input"
+                @if ($inputValue !== null && $inputValue !== '') value="{{ $inputValue }}" @endif
                 @if ($placeholder) placeholder="{{ $placeholder }}" @endif
                 {{ $attributes->whereStartsWith(['wire:model', 'x-model']) }}
                 {{ $attributes->only(['disabled', 'required', 'autofocus', 'autocomplete']) }}
-                @if ($invalid) aria-invalid="true" @endif
+                @if ($isInvalid) aria-invalid="true" data-invalid @endif
                 aria-describedby="{{ $errorMessage ? $inputId . '-error' : null }}"
                 data-livewire-phone-input
                 data-flux-phone-input
@@ -157,6 +164,7 @@
 
             <div
                 {{ $attributes->class($classes)->except(['wire:model', 'wire:model.live', 'wire:model.blur', 'wire:model.lazy']) }}
+                @if ($isInvalid) aria-invalid="true" data-invalid @endif
                 data-livewire-phone
                 data-flux-phone
                 data-flux-control
@@ -173,10 +181,11 @@
                     id="{{ $inputId }}"
                     type="tel"
                     class="lw-phone-input"
+                    @if ($inputValue !== null && $inputValue !== '') value="{{ $inputValue }}" @endif
                     @if ($placeholder) placeholder="{{ $placeholder }}" @endif
                     {{ $attributes->whereStartsWith(['wire:model', 'x-model']) }}
                     {{ $attributes->only(['disabled', 'required', 'autofocus', 'autocomplete']) }}
-                    @if ($invalid) aria-invalid="true" @endif
+                    @if ($isInvalid) aria-invalid="true" data-invalid @endif
                     aria-describedby="{{ $errorMessage ? $inputId . '-error' : null }}"
                     data-livewire-phone-input
                     data-flux-phone-input
