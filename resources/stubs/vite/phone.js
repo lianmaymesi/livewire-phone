@@ -509,10 +509,9 @@ function initPhone(wrapper) {
             });
         }
 
-        function syncToLivewire() {
+        function syncToLivewire(formatted) {
             if (!wireModelAttr) return;
 
-            const formatted = buildValue();
             const wireId = wrapper.closest("[wire\\:id]")?.getAttribute("wire:id");
             const component = wireId ? window.Livewire?.find(wireId) : null;
 
@@ -521,12 +520,18 @@ function initPhone(wrapper) {
             }
         }
 
-        function syncAll() {
+        function syncLocalState() {
             ensureCountrySelected();
             syncVisibleInput();
             const formatted = buildValue();
             formInput.value = formatted;
-            syncToLivewire();
+
+            return formatted;
+        }
+
+        function commitValue() {
+            const formatted = syncLocalState();
+            syncToLivewire(formatted);
 
             wrapper.dispatchEvent(
                 new CustomEvent("livewire-phone:change", {
@@ -550,15 +555,15 @@ function initPhone(wrapper) {
 
         applyCountryMeta(resolveCountry().iso2 || incomingValue?.countryCode || fallbackCountryCode || initialCountry);
 
-        input.addEventListener("input", syncAll);
-        input.addEventListener("change", syncAll);
-        input.addEventListener("blur", syncAll);
+        input.addEventListener("input", syncLocalState);
+        input.addEventListener("change", commitValue);
+        input.addEventListener("blur", commitValue);
         input.addEventListener("countrychange", () => {
             applyCountryMeta(resolveCountry().iso2);
-            syncAll();
+            commitValue();
         });
 
-        if (input.value) syncAll();
+        if (input.value) commitValue();
 
         let lastObservedValue = input.value;
         let lastObservedFormValue = formInput.value;
@@ -585,7 +590,7 @@ function initPhone(wrapper) {
                     }
                 }
 
-                syncAll();
+                commitValue();
             }
 
             if (autofillWatchRuns >= autofillWatchLimit) {
@@ -607,7 +612,7 @@ function initPhone(wrapper) {
                 input.value = restoredIncomingValue.rawValue;
             }
 
-            syncAll();
+            commitValue();
         };
     });
 

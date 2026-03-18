@@ -21,8 +21,10 @@
         "giggsey/libphonenumber-for-php": "^9.0",
         "illuminate/contracts": "^11.0|^12.0",
         "illuminate/support": "^11.0|^12.0",
-        "illuminate/view": "^11.0|^12.0",
         "illuminate/validation": "^11.0|^12.0",
+        "illuminate/view": "^11.0|^12.0",
+        "livewire/blaze": "^1.0",
+        "livewire/livewire": "^4.2",
         "spatie/laravel-package-tools": "^1.93"
     },
     "require-dev": {

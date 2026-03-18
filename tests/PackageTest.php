@@ -77,9 +77,7 @@ it('registers the package views', function () {
 it('renders old input and invalid attributes when format is explicit', function () {
     $oldPhone = '{"number":"+919944712499","phone_number":"9944712499","dial_code":"+91","country_code":"IN"}';
 
-    session()->flashInput([
-        'phone' => $oldPhone,
-    ]);
+    config()->set('livewire-phone.asset_driver', 'public');
 
     $errors = new ViewErrorBag;
     $errors->put('default', new MessageBag([
@@ -93,9 +91,10 @@ it('renders old input and invalid attributes when format is explicit', function 
             name="phone"
             label="Phone"
             format="object"
+            :value="$oldPhone"
             :only-countries="['in']"
         />
-    BLADE);
+    BLADE, ['oldPhone' => $oldPhone]);
 
     expect($html)
         ->toContain('value="' . e($oldPhone) . '"')

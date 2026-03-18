@@ -41,7 +41,29 @@ class LivewirePhoneServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        $this->registerBlazeFallbackDirectives();
         $this->registerValidationRule();
+    }
+
+    protected function registerBlazeFallbackDirectives(): void
+    {
+        if (class_exists(\Livewire\Blaze\Blaze::class)) {
+            return;
+        }
+
+        Blade::directive('blaze', fn() => '');
+        Blade::directive('endunblaze', fn() => '');
+        Blade::directive('unblaze', function (?string $expression): string {
+            $expression = trim((string) $expression);
+
+            if ($expression === '') {
+                return '<?php $scope = []; ?>';
+            }
+
+            $scopeExpression = preg_replace('/^\s*scope\s*:\s*/', '', $expression) ?: '[]';
+
+            return "<?php \$scope = {$scopeExpression}; ?>";
+        });
     }
 
     protected function registerValidationRule(): void

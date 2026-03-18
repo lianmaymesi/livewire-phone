@@ -1,3 +1,5 @@
+@blaze
+
 @props([
     'name' => null,
     'label' => null,
@@ -126,7 +128,9 @@
     <flux:with-field :$attributes :label="$label">
         <div
             {{ $attributes->class($classes)->except(['wire:model', 'wire:model.live', 'wire:model.blur', 'wire:model.lazy']) }}
-            @if ($isInvalid) aria-invalid="true" data-invalid @endif
+            @unblaze(scope: ['isInvalid' => $isInvalid])
+            @if ($scope['isInvalid']) aria-invalid="true" data-invalid @endif
+            @endunblaze
             data-livewire-phone
             data-flux-phone
             data-flux-control
@@ -148,12 +152,17 @@
                 @if ($placeholder) placeholder="{{ $placeholder }}" @endif
                 {{ $attributes->whereStartsWith(['wire:model', 'x-model']) }}
                 {{ $attributes->only(['disabled', 'required', 'autofocus', 'autocomplete']) }}
-                @if ($isInvalid) aria-invalid="true" data-invalid @endif
+                @unblaze(scope: ['isInvalid' => $isInvalid])
+                @if ($scope['isInvalid']) aria-invalid="true" data-invalid @endif
+                @endunblaze
                 aria-describedby="{{ $errorMessage ? $inputId . '-error' : null }}"
                 data-livewire-phone-input
                 data-flux-phone-input
             />
         </div>
+        @unblaze(scope: ['name' => $name])
+        <flux:error :name="$scope['name']" />
+        @endunblaze
     </flux:with-field>
 @else
     <x-dynamic-component :component="'livewire-phone::field-wrapper'" :attributes="$attributes">
@@ -164,7 +173,9 @@
 
             <div
                 {{ $attributes->class($classes)->except(['wire:model', 'wire:model.live', 'wire:model.blur', 'wire:model.lazy']) }}
-                @if ($isInvalid) aria-invalid="true" data-invalid @endif
+                @unblaze(scope: ['isInvalid' => $isInvalid])
+                @if ($scope['isInvalid']) aria-invalid="true" data-invalid @endif
+                @endunblaze
                 data-livewire-phone
                 data-flux-phone
                 data-flux-control
@@ -185,7 +196,9 @@
                     @if ($placeholder) placeholder="{{ $placeholder }}" @endif
                     {{ $attributes->whereStartsWith(['wire:model', 'x-model']) }}
                     {{ $attributes->only(['disabled', 'required', 'autofocus', 'autocomplete']) }}
-                    @if ($isInvalid) aria-invalid="true" data-invalid @endif
+                    @unblaze(scope: ['isInvalid' => $isInvalid])
+                    @if ($scope['isInvalid']) aria-invalid="true" data-invalid @endif
+                    @endunblaze
                     aria-describedby="{{ $errorMessage ? $inputId . '-error' : null }}"
                     data-livewire-phone-input
                     data-flux-phone-input
