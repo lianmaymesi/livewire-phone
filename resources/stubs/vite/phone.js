@@ -32,6 +32,9 @@ function initPhone(wrapper) {
     const isObject = mode === "object";
     const format = explicitMode ? formatHint || "e164" : mode || "e164";
     const singleCountry = onlyCountries.length === 1;
+    const fallbackCountryCode = (
+        singleCountry ? onlyCountries[0] : initialCountry
+    )?.toLowerCase?.() || "";
     const customPlaceholder = input.getAttribute("placeholder");
 
     let wireModelAttr = null;
@@ -116,11 +119,38 @@ function initPhone(wrapper) {
             return iti.getSelectedCountryData() || {};
         }
 
+        function getCountryDataByIso2(iso2) {
+            if (!iso2) return null;
+
+            return (
+                intlTelInput
+                    .getCountryData?.()
+                    .find((country) => country.iso2 === iso2.toLowerCase()) || null
+            );
+        }
+
         function getCountryDataByDialCode(dialCode) {
             const digits = (dialCode || "").replace(/\D/g, "");
             if (!digits) return null;
 
             return intlTelInput.getCountryData?.().find((country) => country.dialCode === digits) || null;
+        }
+
+        function resolveCountry() {
+            const currentCountry = getCurrentCountry();
+            if (currentCountry?.iso2) {
+                return currentCountry;
+            }
+
+            return getCountryDataByIso2(fallbackCountryCode) || {};
+        }
+
+        function ensureCountrySelected() {
+            const currentCountry = getCurrentCountry();
+
+            if (!currentCountry?.iso2 && fallbackCountryCode) {
+                iti.setCountry(fallbackCountryCode);
+            }
         }
 
         function parseIncomingValue(value) {
@@ -146,9 +176,12 @@ function initPhone(wrapper) {
                         ? parsed.phone_number.replace(/\D/g, "")
                         : "";
                 const number = typeof parsed.number === "string" ? parsed.number.trim() : "";
+                const preferredCountryCode = singleCountry
+                    ? fallbackCountryCode
+                    : countryCode || dialCountry;
 
                 return {
-                    countryCode: countryCode || dialCountry,
+                    countryCode: preferredCountryCode,
                     rawValue:
                         number ||
                         (typeof parsed.dial_code === "string" && phoneNumber
@@ -164,14 +197,14 @@ function initPhone(wrapper) {
         }
 
         function getNationalPrefixDigits() {
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             return (country.nationalPrefix || "").replace(/\D/g, "");
         }
 
         function splitNumberParts(value = input.value) {
             const raw = value.trim();
             const digits = getDigits(raw);
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             const dialCode = country.dialCode || "";
             const nationalPrefix = getNationalPrefixDigits();
 
@@ -223,7 +256,7 @@ function initPhone(wrapper) {
             const raw = clampRawValue();
             if (!raw) return "";
 
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             const digits = getDigits(raw);
             const e164 = iti.getNumber(intlTelInput.utils.numberFormat.E164);
 
@@ -236,7 +269,7 @@ function initPhone(wrapper) {
 
         function getPhoneNumberDigits(value = input.value) {
             const fullNumber = getFullNumber();
-            const country = getCurrentCountry();
+            const country = resolveCountry();
 
             if (fullNumber && country.iso2) {
                 return intlTelInput.utils.getCoreNumber(fullNumber, country.iso2) || "";
@@ -247,7 +280,7 @@ function initPhone(wrapper) {
 
         function getNationalNumberDigits() {
             const fullNumber = getFullNumber();
-            const country = getCurrentCountry();
+            const country = resolveCountry();
 
             if (!fullNumber || !country.iso2) {
                 return getDigits(clampRawValue());
@@ -283,7 +316,7 @@ function initPhone(wrapper) {
             const raw = input.value.trim();
             if (!raw) return "";
 
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             const iso2 = country.iso2;
             const fullNumber = getFullNumber();
             const digits = getDigits(raw);
@@ -306,7 +339,7 @@ function initPhone(wrapper) {
             const raw = input.value.trim();
             if (!raw) return "";
 
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             const iso2 = country.iso2;
 
             if (!iso2) return raw;
@@ -414,7 +447,7 @@ function initPhone(wrapper) {
             const raw = clampRawValue();
             if (!raw) return "";
 
-            const country = getCurrentCountry();
+            const country = resolveCountry();
             const number = getNormalizedStringValue();
 
             if (!isObject) return number;
@@ -427,11 +460,38 @@ function initPhone(wrapper) {
             });
         }
 
-        const formInput = document.createElement("input");
-        formInput.type = "hidden";
-        formInput.name = input.name || wireModelAttr || "";
+        let formInput = wrapper.querySelector("[data-livewire-phone-hidden]");
+        if (!formInput) {
+            formInput = document.createElement("input");
+            formInput.type = "hidden";
+            formInput.setAttribute("data-livewire-phone-hidden", "");
+            wrapper.appendChild(formInput);
+        }
+
+        formInput.name = input.name || wireModelAttr || formInput.name || "";
+        formInput.autocomplete = "off";
+        formInput.tabIndex = -1;
+        formInput.setAttribute("aria-hidden", "true");
+        formInput.setAttribute("data-lpignore", "true");
         input.removeAttribute("name");
-        wrapper.appendChild(formInput);
+
+        function getRestoredValue() {
+            const visibleValue = input.value?.trim() || "";
+            const hiddenValue = formInput.value?.trim() || "";
+
+            if (!hiddenValue) return visibleValue;
+            if (!visibleValue) return hiddenValue;
+
+            const hiddenParsed = parseIncomingValue(hiddenValue);
+            const visibleParsed = parseIncomingValue(visibleValue);
+            const hiddenRaw = hiddenParsed?.rawValue?.trim() || "";
+            const visibleRaw = visibleParsed?.rawValue?.trim() || "";
+
+            if (hiddenRaw && !visibleRaw) return hiddenValue;
+            if (visibleRaw && !hiddenRaw) return visibleValue;
+
+            return hiddenValue.length >= visibleValue.length ? hiddenValue : visibleValue;
+        }
 
         function syncVisibleInput() {
             const clampedRaw = clampRawValue();
@@ -462,6 +522,7 @@ function initPhone(wrapper) {
         }
 
         function syncAll() {
+            ensureCountrySelected();
             syncVisibleInput();
             const formatted = buildValue();
             formInput.value = formatted;
@@ -477,24 +538,77 @@ function initPhone(wrapper) {
             );
         }
 
-        const incomingValue = parseIncomingValue(input.value);
+        const restoredValue = getRestoredValue();
+        const incomingValue = parseIncomingValue(restoredValue);
         if (incomingValue?.countryCode) {
             iti.setCountry(incomingValue.countryCode);
         }
+        ensureCountrySelected();
         if (incomingValue?.rawValue) {
             input.value = incomingValue.rawValue;
         }
 
-        applyCountryMeta(iti.getSelectedCountryData()?.iso2 || incomingValue?.countryCode || initialCountry);
+        applyCountryMeta(resolveCountry().iso2 || incomingValue?.countryCode || fallbackCountryCode || initialCountry);
 
         input.addEventListener("input", syncAll);
+        input.addEventListener("change", syncAll);
         input.addEventListener("blur", syncAll);
         input.addEventListener("countrychange", () => {
-            applyCountryMeta(iti.getSelectedCountryData()?.iso2);
+            applyCountryMeta(resolveCountry().iso2);
             syncAll();
         });
 
         if (input.value) syncAll();
+
+        let lastObservedValue = input.value;
+        let lastObservedFormValue = formInput.value;
+        let autofillWatchRuns = 0;
+        const autofillWatchLimit = 20;
+        const autofillWatch = window.setInterval(() => {
+            autofillWatchRuns += 1;
+
+            if (
+                input.value !== lastObservedValue ||
+                formInput.value !== lastObservedFormValue
+            ) {
+                lastObservedValue = input.value;
+                lastObservedFormValue = formInput.value;
+
+                const restoredInputValue = getRestoredValue();
+                if (restoredInputValue && restoredInputValue !== input.value) {
+                    const restoredIncomingValue = parseIncomingValue(restoredInputValue);
+                    if (restoredIncomingValue?.countryCode) {
+                        iti.setCountry(restoredIncomingValue.countryCode);
+                    }
+                    if (restoredIncomingValue?.rawValue) {
+                        input.value = restoredIncomingValue.rawValue;
+                    }
+                }
+
+                syncAll();
+            }
+
+            if (autofillWatchRuns >= autofillWatchLimit) {
+                window.clearInterval(autofillWatch);
+            }
+        }, 250);
+
+        wrapper._livewirePhoneSync = () => {
+            const restoredInputValue = getRestoredValue();
+            const restoredIncomingValue = parseIncomingValue(restoredInputValue);
+
+            if (restoredIncomingValue?.countryCode) {
+                iti.setCountry(restoredIncomingValue.countryCode);
+            }
+
+            ensureCountrySelected();
+
+            if (restoredIncomingValue?.rawValue) {
+                input.value = restoredIncomingValue.rawValue;
+            }
+
+            syncAll();
+        };
     });
 
     input.addEventListener("open:countrydropdown", () => {
@@ -507,6 +621,12 @@ function initAll() {
     document.querySelectorAll("[data-livewire-phone], [data-flux-phone]").forEach(initPhone);
 }
 
+function syncAllPhones() {
+    document.querySelectorAll("[data-livewire-phone], [data-flux-phone]").forEach((wrapper) => {
+        wrapper._livewirePhoneSync?.();
+    });
+}
+
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initAll);
 } else {
@@ -515,3 +635,7 @@ if (document.readyState === "loading") {
 
 document.addEventListener("livewire:navigated", initAll);
 document.addEventListener("livewire:updated", initAll);
+window.addEventListener("pageshow", () => {
+    initAll();
+    syncAllPhones();
+});
